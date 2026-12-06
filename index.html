@@ -1,0 +1,1642 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Анализатор чистых затрат и поступлений (2026)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              600: '#4f46e5',
+              700: '#4338ca',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Кастомный скроллбар для таблиц */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-indigo-100 selection:text-indigo-900">
+  <!-- Верхняя панель навигации и импорта -->
+  <header class="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur">
+    <div class="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+      <div class="flex items-start gap-3">
+        <div class="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
+              Анализатор чистых затрат и поступлений
+            </h1>
+            <span id="datasetBadge" class="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-600/20">
+              Демо-выгрузка 2026
+            </span>
+          </div>
+          <p id="datasetSubtitle" class="text-xs text-slate-500 sm:text-sm">
+            Очистка внутренних переводов, Trade Republic, рассрочек N26, возвратов и дублей Advanzia
+          </p>
+        </div>
+      </div>
+
+      <!-- Кнопки загрузки новой выгрузки -->
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 sm:text-sm">
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          Загрузить CSV / XLSX
+          <input id="fileInput" type="file" accept=".csv,.xlsx,.xls,.json,.txt" class="hidden" />
+        </label>
+
+        <button id="openPasteModalBtn" type="button" class="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 sm:text-sm">
+          <svg class="h-4 w-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          Вставить CSV/TSV
+        </button>
+
+        <button id="resetDemoBtn" type="button" class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 sm:text-sm" title="Вернуть предзагруженные данные 2026 года">
+          Сброс к 2026
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Уведомление об импорте / статусе -->
+  <div id="statusBanner" class="mx-auto mt-4 hidden max-w-7xl px-4 sm:px-6 lg:px-8">
+    <div id="statusBannerInner" class="flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm">
+      <div class="flex items-center gap-2.5">
+        <span id="statusBannerIcon" class="font-semibold"></span>
+        <span id="statusBannerText"></span>
+      </div>
+      <button id="closeBannerBtn" type="button" class="text-xs font-medium opacity-70 hover:opacity-100">Закрыть</button>
+    </div>
+  </div>
+
+  <main class="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <!-- Блок фильтров периода и счёта -->
+    <section class="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Период анализа</h2>
+          <div id="periodPresets" class="mt-2 flex flex-wrap gap-1.5">
+            <button data-preset="all_2026" class="period-btn rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition sm:text-sm">Весь 2026</button>
+            <button data-preset="h2_2026" class="period-btn rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200 sm:text-sm">II полугодие (Июл–Дек)</button>
+            <button data-preset="from_aug" class="period-btn rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200 sm:text-sm">С августа (Авг–Дек)</button>
+            <button data-preset="no_stefan" class="period-btn rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200 sm:text-sm">С октября без Stefan (Окт–Дек)</button>
+            <button data-preset="dec_2026" class="period-btn rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200 sm:text-sm">Декабрь 2026</button>
+            <button data-preset="custom" class="period-btn rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200 sm:text-sm">Свой диапазон</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:w-auto">
+          <div>
+            <label for="accountFilter" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">Счёт / Space</label>
+            <select id="accountFilter" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
+              <option value="__ALL__">Все счета</option>
+            </select>
+          </div>
+          <div>
+            <label for="startMonthInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">С месяца</label>
+            <input id="startMonthInput" type="month" value="2026-01" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
+          </div>
+          <div>
+            <label for="endMonthInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">По месяц</label>
+            <input id="endMonthInput" type="month" value="2026-12" class="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Панель правил очистки: Чистые затраты vs Реальные поступления -->
+      <div class="mt-5 border-t border-slate-100 pt-4">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            Движок очистки «Чистые затраты» и «Реальные поступления»
+          </span>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="modePureLivingBtn" type="button" class="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-slate-800">
+              Режим: Только чистое потребление
+            </button>
+            <button id="modeWithDebtBtn" type="button" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-50">
+              Режим: Включая возврат долгов
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+          <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-xs transition hover:bg-slate-50">
+            <input id="toggleTransferFlag" type="checkbox" checked class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>
+              <strong class="block font-semibold text-slate-800">Исключать внутренние переводы (`transfer = yes`)</strong>
+              <span class="text-slate-500">Переводы между счетами и Space (в т.ч. Reise nach Italien, Main ↔ Tagesgeld).</span>
+            </span>
+          </label>
+
+          <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-xs transition hover:bg-slate-50">
+            <input id="toggleDisguisedTransfers" type="checkbox" checked class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>
+              <strong class="block font-semibold text-slate-800">Исключать скрытые переводы и копилки</strong>
+              <span class="text-slate-500">Tagesgeldkonto, переводы самому себе (Advanzia) и «Von ... nach ...» без флага.</span>
+            </span>
+          </label>
+
+          <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-xs transition hover:bg-slate-50">
+            <input id="toggleDuplicates" type="checkbox" checked class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>
+              <strong class="block font-semibold text-slate-800">Исключать технические дубли</strong>
+              <span class="text-slate-500">Повторные проводки в те же даты/суммы (например, дубль -200 € по Master-Card).</span>
+            </span>
+          </label>
+
+          <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-xs transition hover:bg-slate-50">
+            <input id="toggleDebtRepayment" type="checkbox" checked class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>
+              <strong class="block font-semibold text-slate-800">Исключать возврат долгов и рассрочек</strong>
+              <span class="text-slate-500">Loan и Rückzahlung der Raten — отделит долги от текущего потребления.</span>
+            </span>
+          </label>
+
+          <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-xs transition hover:bg-slate-50">
+            <input id="toggleRefunds" type="checkbox" checked class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>
+              <strong class="block font-semibold text-slate-800">Учитывать возвраты за покупки (Refunds)</strong>
+              <span class="text-slate-500">Компенсирует траты за отменённые заказы (Soundcore, eBay, MVHS и др.).</span>
+            </span>
+          </label>
+
+          <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 text-xs transition hover:bg-slate-50">
+            <input id="toggleTrueIncome" type="checkbox" checked class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>
+              <strong class="block font-semibold text-slate-800">Реальные поступления (без TR / рассрочек)</strong>
+              <span class="text-slate-500">Убирает вывод из Trade Republic (кроме Zinsen), N26 Ratenzahlung, возвраты и округления.</span>
+            </span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 KPI карточек -->
+    <section class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Чистые затраты на жизнь</p>
+        <p id="kpiCleanExpenses" class="tabular-nums mt-2 text-2xl font-bold text-slate-900">0,00 €</p>
+        <p id="kpiCleanExpensesSub" class="mt-1 text-xs text-slate-500">После очистки от переводов и шума</p>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Среднемесячные чистые траты</p>
+        <p id="kpiAvgMonthlyExpenses" class="tabular-nums mt-2 text-2xl font-bold text-indigo-700">0,00 €</p>
+        <p id="kpiAvgMonthlySub" class="mt-1 text-xs text-slate-500">По полным месяцам в периоде</p>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Погашение долгов и рассрочек</p>
+        <p id="kpiDebtRepaid" class="tabular-nums mt-2 text-2xl font-bold text-amber-700">0,00 €</p>
+        <p id="kpiDebtSub" class="mt-1 text-xs text-slate-500">Займы и Rückzahlung der Raten</p>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Реальные внешние поступления</p>
+        <p id="kpiRealIncome" class="tabular-nums mt-2 text-2xl font-bold text-emerald-700">0,00 €</p>
+        <p id="kpiRealIncomeSub" class="mt-1 text-xs text-slate-500">Без перевода своих средств и кредитов</p>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:col-span-2 xl:col-span-1">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Чистый баланс периода</p>
+        <p id="kpiNetBalance" class="tabular-nums mt-2 text-2xl font-bold text-slate-900">0,00 €</p>
+        <p id="kpiNetBalanceSub" class="mt-1 text-xs text-slate-500">Реальные поступления − чистые выплаты</p>
+      </div>
+    </section>
+
+    <!-- Графики Chart.js -->
+    <section class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:col-span-7">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base font-semibold text-slate-900">Чистые затраты vs Реальные поступления по месяцам</h3>
+            <p class="text-xs text-slate-500">Сравнение очищенных расходов на жизнь и реальных поступлений</p>
+          </div>
+          <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">EUR</span>
+        </div>
+        <div class="relative h-72 w-full">
+          <canvas id="monthlyChartCanvas"></canvas>
+        </div>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:col-span-5">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base font-semibold text-slate-900">Структура чистых расходов по категориям</h3>
+            <p class="text-xs text-slate-500">Топ категорий в выбранном периоде и фильтре счетов</p>
+          </div>
+          <button id="toggleCategoryChartTypeBtn" type="button" class="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-50">
+            Вид: Столбцы / Кольцо
+          </button>
+        </div>
+        <div class="relative h-72 w-full">
+          <canvas id="categoryChartCanvas"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Блок контроля денежного потока за Декабрь 2026 + сводка исключённых сумм -->
+    <section class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div class="rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-white via-indigo-50/30 to-white p-5 shadow-sm lg:col-span-7">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="inline-flex items-center rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-800">
+              Декабрь 2026 • Cash-Flow Helper
+            </span>
+            <h3 class="mt-2 text-base font-bold text-slate-900">Контроль бюджета на декабрь 2026</h3>
+            <p class="text-xs text-slate-500">
+              Считает уже списанные в декабре чистые расходы (с учётом снятия дубля -200 € по Advanzia) и остаток лимита
+            </p>
+          </div>
+          <div class="text-right">
+            <div class="text-xs text-slate-400">Ожидаемый доход</div>
+            <div id="decExpectedDisplay" class="tabular-nums text-lg font-bold text-indigo-700">1 100,00 €</div>
+          </div>
+        </div>
+
+        <div class="mt-4 rounded-xl border border-slate-200/80 bg-white p-4">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <label for="decIncomeSlider" class="text-xs font-medium text-slate-700">
+              Скорректировать ожидаемые поступления за декабрь (0 – 3 000 €):
+            </label>
+            <div class="flex items-center gap-2">
+              <input id="decIncomeInput" type="number" min="0" max="10000" step="25" value="1100" class="tabular-nums w-28 rounded-lg border border-slate-300 px-2.5 py-1 text-right text-sm font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none" />
+              <span class="text-xs font-medium text-slate-500">EUR</span>
+            </div>
+          </div>
+          <input id="decIncomeSlider" type="range" min="0" max="3000" step="25" value="1100" class="mt-3 h-2 w-full cursor-pointer appearance-none rounded-lg bg-indigo-100 accent-indigo-600" />
+        </div>
+
+        <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div class="rounded-xl border border-slate-200/80 bg-white p-3.5">
+            <div class="text-xs text-slate-500">Уже списано в декабре</div>
+            <div id="decSpentAmount" class="tabular-nums mt-1 text-lg font-bold text-rose-600">0,00 €</div>
+            <div id="decSpentNote" class="mt-0.5 text-[11px] text-slate-400">Чистые расходы декабря</div>
+          </div>
+
+          <div class="rounded-xl border border-slate-200/80 bg-white p-3.5">
+            <div class="text-xs text-slate-500">Остаток лимита на месяц</div>
+            <div id="decRemainingAmount" class="tabular-nums mt-1 text-lg font-bold text-emerald-700">0,00 €</div>
+            <div id="decRemainingNote" class="mt-0.5 text-[11px] text-slate-400">До планки ожидаемого дохода</div>
+          </div>
+
+          <div class="rounded-xl border border-slate-200/80 bg-white p-3.5">
+            <div class="text-xs text-slate-500">Темп осенних трат (Окт–Ноя)</div>
+            <div id="decAutumnPace" class="tabular-nums mt-1 text-lg font-bold text-slate-800">0,00 €</div>
+            <div id="decPaceDelta" class="mt-0.5 text-[11px] text-slate-500">Разница с ожидаемым доходом</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Разбор исключённых сумм и «шума» -->
+      <div class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:col-span-5">
+        <h3 class="text-base font-semibold text-slate-900">Что отфильтровано в выбранном периоде</h3>
+        <p class="mt-0.5 text-xs text-slate-500">
+          Показывает, какие суммы были выведены из «чистых расходов» или «реальных поступлений»
+        </p>
+
+        <div class="mt-4 space-y-2.5 text-xs">
+          <div class="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5">
+            <div>
+              <span class="font-semibold text-slate-800">Внутренние переводы (`transfer = yes`)</span>
+              <span class="block text-slate-500">Списания по Space / счетам со статусом transfer</span>
+            </div>
+            <span id="exclTransferFlagVal" class="tabular-nums font-bold text-slate-700">0,00 €</span>
+          </div>
+
+          <div class="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5">
+            <div>
+              <span class="font-semibold text-slate-800">Скрытые переводы и копилки</span>
+              <span class="block text-slate-500">Tagesgeld, переводы себе, Von ... nach ...</span>
+            </div>
+            <span id="exclDisguisedVal" class="tabular-nums font-bold text-slate-700">0,00 €</span>
+          </div>
+
+          <div class="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5">
+            <div>
+              <span class="font-semibold text-slate-800">Технические дубли</span>
+              <span class="block text-slate-500">Повторные списания (например, -200 € Advanzia)</span>
+            </div>
+            <span id="exclDuplicateVal" class="tabular-nums font-bold text-rose-700">0,00 €</span>
+          </div>
+
+          <div class="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5">
+            <div>
+              <span class="font-semibold text-slate-800">Возвраты покупок (`Refunds`)</span>
+              <span class="block text-slate-500">Компенсация трат в выбранном периоде</span>
+            </div>
+            <span id="exclRefundsVal" class="tabular-nums font-bold text-emerald-700">0,00 €</span>
+          </div>
+
+          <div class="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5">
+            <div>
+              <span class="font-semibold text-slate-800">Исключено из поступлений (TR / Raten)</span>
+              <span class="block text-slate-500">Перевод своих средств из TR, рассрочки, округления</span>
+            </div>
+            <span id="exclNonTrueIncomeVal" class="tabular-nums font-bold text-indigo-700">0,00 €</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Интерактивная таблица транзакций -->
+    <section class="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+      <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h3 class="text-base font-semibold text-slate-900">Реестр операций и «Чистый статус»</h3>
+          <p id="tableSummaryCount" class="text-xs text-slate-500">Показано 0 операций</p>
+        </div>
+
+        <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <select id="statusFilterSelect" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm focus:border-indigo-500 focus:outline-none sm:text-sm">
+            <option value="__ALL__">Все статусы</option>
+            <option value="clean_expense">Учтено в чистых расходах</option>
+            <option value="debt_repayment">Долг и рассрочка</option>
+            <option value="refund">Возврат за покупку</option>
+            <option value="internal_transfer">Исключено как перевод</option>
+            <option value="duplicate">Дубль</option>
+            <option value="real_income">Реальное поступление</option>
+            <option value="own_or_loan_inflow">Свои средства / рассрочка / возврат (вход)</option>
+          </select>
+
+          <div class="relative">
+            <input id="searchInput" type="search" placeholder="Поиск по контрагенту, назначению, категории..." class="w-full rounded-xl border border-slate-300 bg-white py-2 pl-3.5 pr-8 text-xs text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 sm:w-72 sm:text-sm" />
+            <svg class="pointer-events-none absolute right-2.5 top-2.5 h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200/80">
+        <table class="min-w-full divide-y divide-slate-200 text-left text-xs sm:text-sm">
+          <thead class="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <tr>
+              <th class="whitespace-nowrap px-3.5 py-3">Дата</th>
+              <th class="whitespace-nowrap px-3.5 py-3">Счёт</th>
+              <th class="px-3.5 py-3">Контрагент и назначение</th>
+              <th class="whitespace-nowrap px-3.5 py-3">Категория</th>
+              <th class="whitespace-nowrap px-3.5 py-3 text-right">Сумма</th>
+              <th class="whitespace-nowrap px-3.5 py-3">Чистый статус и причина</th>
+            </tr>
+          </thead>
+          <tbody id="transactionsTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Модальное окно вставки CSV / TSV -->
+  <div id="pasteModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+    <div class="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">Вставка CSV / TSV / таблицы проводок</h3>
+        <button id="closePasteModalBtn" type="button" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <p class="mt-1 text-xs text-slate-500">
+        Скопируйте строки с заголовками из Excel/Google Таблиц или CSV-файла (разделитель запятая, точка с запятой или табуляция).
+      </p>
+      <textarea id="pasteTextarea" rows="10" placeholder="Booking date;Account name;Amount;Counterparty;Purpose;Analysis main category;Analysis transfer&#10;2026-11-26;Main Account;1504.89;Boersig GmbH;Lohn-Gehalt Abrechnung;Income;no" class="mt-3 w-full rounded-xl border border-slate-300 p-3 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"></textarea>
+      <div class="mt-4 flex items-center justify-end gap-2">
+        <button id="cancelPasteBtn" type="button" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:text-sm">
+          Отмена
+        </button>
+        <button id="applyPasteBtn" type="button" class="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 sm:text-sm">
+          Анализировать данные
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Предзагруженные реалистичные данные 2026 года, отражающие структуру выгрузок
+     * Finanzguru / N26 / Advanzia / Trade Republic (январь — декабрь 2026).
+     */
+    const DEMO_TRANSACTIONS_2026 = [
+      // Январь 2026
+      { id: '2601-01', date: '2026-01-05', account: 'Main Account', amount: 500.00, balance: 620.00, currency: 'EUR', counterparty: 'Josef Sedlmair', counterpartyIban: 'DE89700500000011223344', purpose: 'Unterstützung Januar', mainCategory: 'Income', subCategory: 'Support', transfer: 'no', bookingType: 'Transfer', month: '2026-01', year: 2026 },
+      { id: '2601-02', date: '2026-01-07', account: 'Main Account', amount: -63.00, balance: 557.00, currency: 'EUR', counterparty: 'DB Vertrieb GmbH', counterpartyIban: '', purpose: 'Deutschlandticket Januar 2026', mainCategory: 'Mobility', subCategory: 'Bus & Train', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-01', year: 2026 },
+      { id: '2601-03', date: '2026-01-10', account: 'Main Account', amount: -142.50, balance: 414.50, currency: 'EUR', counterparty: 'Lidl & Edeka München', counterpartyIban: '', purpose: 'Groceries Card payment', mainCategory: 'Food & Drink', subCategory: 'Groceries', transfer: 'no', bookingType: 'Card payment', month: '2026-01', year: 2026 },
+      { id: '2601-04', date: '2026-01-12', account: 'Main Account', amount: -88.40, balance: 326.10, currency: 'EUR', counterparty: 'Cafe & Bakery Munich', counterpartyIban: '', purpose: 'Lunch & Coffee', mainCategory: 'Food & Drink', subCategory: 'Restaurants', transfer: 'no', bookingType: 'Card payment', month: '2026-01', year: 2026 },
+      { id: '2601-05', date: '2026-01-15', account: 'Main Account', amount: -150.00, balance: 176.10, currency: 'EUR', counterparty: 'Vadim Andreev', counterpartyIban: 'LU270019400644750000', purpose: 'Zahlung Aufs Girokonto Advanzia', mainCategory: 'Finance', subCategory: 'Transfer', transfer: 'no', bookingType: 'Transfer', month: '2026-01', year: 2026 },
+      { id: '2601-06', date: '2026-01-18', account: 'Main Account', amount: -59.60, balance: 116.50, currency: 'EUR', counterparty: 'Frol Sapronov', counterpartyIban: '', purpose: 'Loan installment Jan', mainCategory: 'Finance', subCategory: 'Loan', transfer: 'no', bookingType: 'Transfer', month: '2026-01', year: 2026 },
+      { id: '2601-07', date: '2026-01-20', account: 'Main Account', amount: 59.94, balance: 176.44, currency: 'EUR', counterparty: 'DPV Service', counterpartyIban: '', purpose: 'Erstattung / Refund Bestellung', mainCategory: 'Lifestyle', subCategory: 'Shopping', transfer: 'no', bookingType: 'Transfer', month: '2026-01', year: 2026 },
+      { id: '2601-08', date: '2026-01-22', account: 'Main Account', amount: -29.00, balance: 147.44, currency: 'EUR', counterparty: 'FitX Deutschland GmbH', counterpartyIban: '', purpose: 'Mitgliedsbeitrag FitX', mainCategory: 'Leisure', subCategory: 'Fitness', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-01', year: 2026 },
+      { id: '2601-09', date: '2026-01-24', account: 'Main Account', amount: -22.82, balance: 124.62, currency: 'EUR', counterparty: 'Getsafe Digital GmbH', counterpartyIban: '', purpose: 'Dental & Property Insurance', mainCategory: 'Insurance', subCategory: 'Health & Property', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-01', year: 2026 },
+      { id: '2601-10', date: '2026-01-26', account: 'Main Account', amount: -101.09, balance: 23.53, currency: 'EUR', counterparty: 'OpenAI / DM / Apotheke', counterpartyIban: '', purpose: 'AI Subscription, Drugstore & Pharmacy', mainCategory: 'Lifestyle', subCategory: 'Digital & Health', transfer: 'no', bookingType: 'Card payment', month: '2026-01', year: 2026 },
+      { id: '2601-11', date: '2026-01-28', account: 'Main Account', amount: 59.94, balance: 83.47, currency: 'EUR', counterparty: 'Tagesgeldkonto', counterpartyIban: '', purpose: 'Von Tagesgeldkonto nach Main Account', mainCategory: 'Savings', subCategory: 'Transfer', transfer: 'yes', bookingType: 'Transfer', month: '2026-01', year: 2026 },
+
+      // Февраль 2026
+      { id: '2602-01', date: '2026-02-03', account: 'Main Account', amount: 800.00, balance: 883.47, currency: 'EUR', counterparty: 'Josef Sedlmair', counterpartyIban: '', purpose: 'Unterstützung Februar', mainCategory: 'Income', subCategory: 'Support', transfer: 'no', bookingType: 'Transfer', month: '2026-02', year: 2026 },
+      { id: '2602-02', date: '2026-02-06', account: 'Main Account', amount: 500.00, balance: 1383.47, currency: 'EUR', counterparty: 'Stefan Boersig', counterpartyIban: '', purpose: 'kredit Feb', mainCategory: 'Income', subCategory: 'Loan Inflow', transfer: 'no', bookingType: 'Transfer', month: '2026-02', year: 2026 },
+      { id: '2602-03', date: '2026-02-07', account: 'Main Account', amount: -63.00, balance: 1320.47, currency: 'EUR', counterparty: 'DB Vertrieb GmbH', counterpartyIban: '', purpose: 'Deutschlandticket Februar 2026', mainCategory: 'Mobility', subCategory: 'Bus & Train', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-02', year: 2026 },
+      { id: '2602-04', date: '2026-02-11', account: 'Verrechnungskonto', amount: 196.00, balance: 696.00, currency: 'EUR', counterparty: 'AOK Bayern', counterpartyIban: '', purpose: 'Bonusprogramm Auszahlung', mainCategory: 'Income', subCategory: 'Health Bonus', transfer: 'no', bookingType: 'Transfer', month: '2026-02', year: 2026 },
+      { id: '2602-05', date: '2026-02-14', account: 'Main Account', amount: -215.40, balance: 1105.07, currency: 'EUR', counterparty: 'Supermarkets & Restaurants', counterpartyIban: '', purpose: 'Groceries & Dining Feb', mainCategory: 'Food & Drink', subCategory: 'Groceries', transfer: 'no', bookingType: 'Card payment', month: '2026-02', year: 2026 },
+      { id: '2602-06', date: '2026-02-17', account: 'Main Account', amount: -189.58, balance: 915.49, currency: 'EUR', counterparty: 'Maksim Baranikov & Loan', counterpartyIban: '', purpose: 'Loan repayment Feb', mainCategory: 'Finance', subCategory: 'Loan', transfer: 'no', bookingType: 'Transfer', month: '2026-02', year: 2026 },
+      { id: '2602-07', date: '2026-02-19', account: 'Main Account', amount: -148.00, balance: 767.49, currency: 'EUR', counterparty: 'Vadim Andreev', counterpartyIban: 'LU270019400644750000', purpose: 'Ausgleich Master-Card', mainCategory: 'Finance', subCategory: 'Transfer', transfer: 'no', bookingType: 'Transfer', month: '2026-02', year: 2026 },
+      { id: '2602-08', date: '2026-02-22', account: 'Main Account', amount: -29.00, balance: 738.49, currency: 'EUR', counterparty: 'FitX Deutschland GmbH', counterpartyIban: '', purpose: 'Mitgliedsbeitrag FitX', mainCategory: 'Leisure', subCategory: 'Fitness', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-02', year: 2026 },
+      { id: '2602-09', date: '2026-02-25', account: 'Main Account', amount: -248.69, balance: 489.80, currency: 'EUR', counterparty: 'Clothing, Health & Services', counterpartyIban: '', purpose: 'Apparel, Health & Subscriptions', mainCategory: 'Lifestyle', subCategory: 'Shopping', transfer: 'no', bookingType: 'Card payment', month: '2026-02', year: 2026 },
+
+      // Март 2026
+      { id: '2603-01', date: '2026-03-04', account: 'Main Account', amount: 500.00, balance: 989.80, currency: 'EUR', counterparty: 'Stefan Boersig', counterpartyIban: '', purpose: 'kredit Mar', mainCategory: 'Income', subCategory: 'Loan Inflow', transfer: 'no', bookingType: 'Transfer', month: '2026-03', year: 2026 },
+      { id: '2603-02', date: '2026-03-05', account: 'Main Account', amount: 500.02, balance: 1489.82, currency: 'EUR', counterparty: 'Josef Sedlmair / Support', counterpartyIban: '', purpose: 'Unterstützung März', mainCategory: 'Income', subCategory: 'Support', transfer: 'no', bookingType: 'Transfer', month: '2026-03', year: 2026 },
+      { id: '2603-03', date: '2026-03-07', account: 'Main Account', amount: -63.00, balance: 1426.82, currency: 'EUR', counterparty: 'DB Vertrieb GmbH', counterpartyIban: '', purpose: 'Deutschlandticket März 2026', mainCategory: 'Mobility', subCategory: 'Bus & Train', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-03', year: 2026 },
+      { id: '2603-04', date: '2026-03-12', account: 'Main Account', amount: -315.62, balance: 1111.20, currency: 'EUR', counterparty: 'Loan & Ratenzahlung', counterpartyIban: '', purpose: 'Loan & Ratenrückzahlung Mar', mainCategory: 'Finance', subCategory: 'Loan', transfer: 'no', bookingType: 'Transfer', month: '2026-03', year: 2026 },
+      { id: '2603-05', date: '2026-03-15', account: 'Main Account', amount: -100.00, balance: 1011.20, currency: 'EUR', counterparty: 'Vadim Andreev', counterpartyIban: 'LU270019400644750000', purpose: 'Überweisung Advanzia', mainCategory: 'Finance', subCategory: 'Transfer', transfer: 'no', bookingType: 'Transfer', month: '2026-03', year: 2026 },
+      { id: '2603-06', date: '2026-03-19', account: 'Main Account', amount: -284.50, balance: 726.70, currency: 'EUR', counterparty: 'Lidl, Kaufland & Cafes', counterpartyIban: '', purpose: 'Groceries & Dining Mar', mainCategory: 'Food & Drink', subCategory: 'Groceries', transfer: 'no', bookingType: 'Card payment', month: '2026-03', year: 2026 },
+      { id: '2603-07', date: '2026-03-23', account: 'Main Account', amount: -29.00, balance: 697.70, currency: 'EUR', counterparty: 'FitX Deutschland GmbH', counterpartyIban: '', purpose: 'Mitgliedsbeitrag FitX', mainCategory: 'Leisure', subCategory: 'Fitness', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-03', year: 2026 },
+      { id: '2603-08', date: '2026-03-26', account: 'Main Account', amount: -438.16, balance: 259.54, currency: 'EUR', counterparty: 'Travel, Health & Lifestyle', counterpartyIban: '', purpose: 'Spring trip, Health & Services', mainCategory: 'Leisure', subCategory: 'Holiday', transfer: 'no', bookingType: 'Card payment', month: '2026-03', year: 2026 },
+
+      // Апрель 2026
+      { id: '2604-01', date: '2026-04-04', account: 'Main Account', amount: 300.00, balance: 559.54, currency: 'EUR', counterparty: 'Stefan Boersig', counterpartyIban: '', purpose: 'kredit Apr', mainCategory: 'Income', subCategory: 'Loan Inflow', transfer: 'no', bookingType: 'Transfer', month: '2026-04', year: 2026 },
+      { id: '2604-02', date: '2026-04-06', account: 'Main Account', amount: 245.51, balance: 805.05, currency: 'EUR', counterparty: 'Josef Sedlmair / Insurance', counterpartyIban: '', purpose: 'Unterstützung & ottonova Erstattung', mainCategory: 'Income', subCategory: 'Support', transfer: 'no', bookingType: 'Transfer', month: '2026-04', year: 2026 },
+      { id: '2604-03', date: '2026-04-07', account: 'Main Account', amount: -63.00, balance: 742.05, currency: 'EUR', counterparty: 'DB Vertrieb GmbH', counterpartyIban: '', purpose: 'Deutschlandticket April 2026', mainCategory: 'Mobility', subCategory: 'Bus & Train', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-04', year: 2026 },
+      { id: '2604-04', date: '2026-04-12', account: 'Main Account', amount: 152.25, balance: 894.30, currency: 'EUR', counterparty: 'N26 Bank AG', counterpartyIban: '', purpose: 'N26 Ratenzahlung Auszahlung', mainCategory: 'Finance', subCategory: 'Loan Tranche', transfer: 'no', bookingType: 'Transfer', month: '2026-04', year: 2026 },
+      { id: '2604-05', date: '2026-04-16', account: 'Main Account', amount: -210.30, balance: 684.00, currency: 'EUR', counterparty: 'Supermarkets & Dining Apr', counterpartyIban: '', purpose: 'Groceries & Restaurants', mainCategory: 'Food & Drink', subCategory: 'Groceries', transfer: 'no', bookingType: 'Card payment', month: '2026-04', year: 2026 },
+      { id: '2604-06', date: '2026-04-18', account: 'Main Account', amount: -35.21, balance: 648.79, currency: 'EUR', counterparty: 'N26 Ratenzahlung', counterpartyIban: '', purpose: 'Rückzahlung der Raten', mainCategory: 'Finance', subCategory: 'Loan', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-04', year: 2026 },
+      { id: '2604-07', date: '2026-04-20', account: 'Main Account', amount: 31.30, balance: 680.09, currency: 'EUR', counterparty: 'Amazon EU Sarl', counterpartyIban: '', purpose: 'Refund / Rückerstattung', mainCategory: 'Lifestyle', subCategory: 'Shopping', transfer: 'no', bookingType: 'Transfer', month: '2026-04', year: 2026 },
+      { id: '2604-08', date: '2026-04-22', account: 'Main Account', amount: -29.00, balance: 651.09, currency: 'EUR', counterparty: 'FitX Deutschland GmbH', counterpartyIban: '', purpose: 'Mitgliedsbeitrag FitX', mainCategory: 'Leisure', subCategory: 'Fitness', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-04', year: 2026 },
+      { id: '2604-09', date: '2026-04-25', account: 'Main Account', amount: -218.19, balance: 432.90, currency: 'EUR', counterparty: 'Health, Drugstore & Subscriptions', counterpartyIban: '', purpose: 'Health, DM & Digital services', mainCategory: 'Health', subCategory: 'Medical', transfer: 'no', bookingType: 'Card payment', month: '2026-04', year: 2026 },
+
+      // Май 2026
+      { id: '2605-01', date: '2026-05-04', account: 'Main Account', amount: 300.00, balance: 732.90, currency: 'EUR', counterparty: 'Stefan Boersig', counterpartyIban: '', purpose: 'kredit Mai', mainCategory: 'Income', subCategory: 'Loan Inflow', transfer: 'no', bookingType: 'Transfer', month: '2026-05', year: 2026 },
+      { id: '2605-02', date: '2026-05-06', account: 'Main Account', amount: 349.51, balance: 1082.41, currency: 'EUR', counterparty: 'Josef Sedlmair / AOK', counterpartyIban: '', purpose: 'Unterstützung & Bonus', mainCategory: 'Income', subCategory: 'Support', transfer: 'no', bookingType: 'Transfer', month: '2026-05', year: 2026 },
+      { id: '2605-03', date: '2026-05-07', account: 'Main Account', amount: -63.00, balance: 1019.41, currency: 'EUR', counterparty: 'DB Vertrieb GmbH', counterpartyIban: '', purpose: 'Deutschlandticket Mai 2026', mainCategory: 'Mobility', subCategory: 'Bus & Train', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-05', year: 2026 },
+      { id: '2605-04', date: '2026-05-12', account: 'Main Account', amount: -191.33, balance: 828.08, currency: 'EUR', counterparty: 'Loan & Ratenrückzahlung', counterpartyIban: '', purpose: 'Loan installment & Rückzahlung der Raten', mainCategory: 'Finance', subCategory: 'Loan', transfer: 'no', bookingType: 'Transfer', month: '2026-05', year: 2026 },
+      { id: '2605-05', date: '2026-05-14', account: 'Tagesgeldkonto', amount: -120.00, balance: 480.00, currency: 'EUR', counterparty: 'Tagesgeldkonto Reserve', counterpartyIban: '', purpose: 'Abbuchung Tagesgeldkonto', mainCategory: 'Savings', subCategory: 'Transfer', transfer: 'no', bookingType: 'Transfer', month: '2026-05', year: 2026 },
+      { id: '2605-06', date: '2026-05-18', account: 'Main Account', amount: -342.80, balance: 485.28, currency: 'EUR', counterparty: 'Food, Travel & Rugby', counterpartyIban: '', purpose: 'Groceries, dining & spring travel', mainCategory: 'Food & Drink', subCategory: 'Groceries', transfer: 'no', bookingType: 'Card payment', month: '2026-05', year: 2026 },
+      { id: '2605-07', date: '2026-05-22', account: 'Main Account', amount: -29.00, balance: 456.28, currency: 'EUR', counterparty: 'FitX Deutschland GmbH', counterpartyIban: '', purpose: 'Mitgliedsbeitrag FitX', mainCategory: 'Leisure', subCategory: 'Fitness', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-05', year: 2026 },
+      { id: '2605-08', date: '2026-05-26', account: 'Main Account', amount: -521.66, balance: -65.38, currency: 'EUR', counterparty: 'Lifestyle, Health & Mobility', counterpartyIban: '', purpose: 'Shopping, DB tickets & medical', mainCategory: 'Lifestyle', subCategory: 'Shopping', transfer: 'no', bookingType: 'Card payment', month: '2026-05', year: 2026 },
+
+      // Июнь 2026
+      { id: '2606-01', date: '2026-06-03', account: 'Main Account', amount: 500.00, balance: 434.62, currency: 'EUR', counterparty: 'Stefan Boersig', counterpartyIban: '', purpose: 'kredit Jun', mainCategory: 'Income', subCategory: 'Loan Inflow', transfer: 'no', bookingType: 'Transfer', month: '2026-06', year: 2026 },
+      { id: '2606-02', date: '2026-06-05', account: 'Euro account', amount: 912.00, balance: 912.00, currency: 'EUR', counterparty: 'Denis Sokolov', counterpartyIban: '', purpose: 'Überweisung (431 + 431 + 50)', mainCategory: 'Income', subCategory: 'Transfer', transfer: 'no', bookingType: 'Transfer', month: '2026-06', year: 2026 },
+      { id: '2606-03', date: '2026-06-07', account: 'Main Account', amount: -63.00, balance: 371.62, currency: 'EUR', counterparty: 'DB Vertrieb GmbH', counterpartyIban: '', purpose: 'Deutschlandticket Juni 2026', mainCategory: 'Mobility', subCategory: 'Bus & Train', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-06', year: 2026 },
+      { id: '2606-04', date: '2026-06-11', account: 'Main Account', amount: 326.33, balance: 697.95, currency: 'EUR', counterparty: 'Josef Sedlmair / Refunds', counterpartyIban: '', purpose: 'Unterstützung & Erstattungen', mainCategory: 'Income', subCategory: 'Support', transfer: 'no', bookingType: 'Transfer', month: '2026-06', year: 2026 },
+      { id: '2606-05', date: '2026-06-14', account: 'Main Account', amount: -295.81, balance: 402.14, currency: 'EUR', counterparty: 'Loan & Ratenrückzahlung', counterpartyIban: '', purpose: 'Loan & Ratenrückzahlung Jun', mainCategory: 'Finance', subCategory: 'Loan', transfer: 'no', bookingType: 'Transfer', month: '2026-06', year: 2026 },
+      { id: '2606-06', date: '2026-06-16', account: 'Tagesgeldkonto', amount: -100.00, balance: 380.00, currency: 'EUR', counterparty: 'Tagesgeldkonto Reserve', counterpartyIban: '', purpose: 'Transfer von Tagesgeldkonto', mainCategory: 'Savings', subCategory: 'Transfer', transfer: 'no', bookingType: 'Transfer', month: '2026-06', year: 2026 },
+      { id: '2606-07', date: '2026-06-19', account: 'Main Account', amount: 36.29, balance: 438.43, currency: 'EUR', counterparty: 'Decathlon & Google Play', counterpartyIban: '', purpose: 'Refund / Erstattung', mainCategory: 'Lifestyle', subCategory: 'Shopping', transfer: 'no', bookingType: 'Transfer', month: '2026-06', year: 2026 },
+      { id: '2606-08', date: '2026-06-22', account: 'Main Account', amount: -29.00, balance: 409.43, currency: 'EUR', counterparty: 'FitX Deutschland GmbH', counterpartyIban: '', purpose: 'Mitgliedsbeitrag FitX', mainCategory: 'Leisure', subCategory: 'Fitness', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-06', year: 2026 },
+      { id: '2606-09', date: '2026-06-25', account: 'Main Account', amount: -893.30, balance: -483.87, currency: 'EUR', counterparty: 'Food, Trips & Services', counterpartyIban: '', purpose: 'Groceries, dining, trips & health', mainCategory: 'Food & Drink', subCategory: 'Groceries', transfer: 'no', bookingType: 'Card payment', month: '2026-06', year: 2026 },
+
+      // Июль 2026
+      { id: '2607-01', date: '2026-07-03', account: 'Main Account', amount: 700.00, balance: 216.13, currency: 'EUR', counterparty: 'Stefan Boersig', counterpartyIban: '', purpose: 'kredit Jul', mainCategory: 'Income', subCategory: 'Loan Inflow', transfer: 'no', bookingType: 'Transfer', month: '2026-07', year: 2026 },
+      { id: '2607-02', date: '2026-07-07', account: 'Main Account', amount: -63.00, balance: 153.13, currency: 'EUR', counterparty: 'DB Vertrieb GmbH', counterpartyIban: '', purpose: 'Deutschlandticket Juli 2026', mainCategory: 'Mobility', subCategory: 'Bus & Train', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-07', year: 2026 },
+      { id: '2607-03', date: '2026-07-10', account: 'Main Account', amount: 179.99, balance: 333.12, currency: 'EUR', counterparty: 'Soundcore', counterpartyIban: '', purpose: 'Refund / Erstattung Kopfhörer', mainCategory: 'Lifestyle', subCategory: 'Shopping', transfer: 'no', bookingType: 'Transfer', month: '2026-07', year: 2026 },
+      { id: '2607-04', date: '2026-07-12', account: 'Main Account', amount: -179.99, balance: 153.13, currency: 'EUR', counterparty: 'Soundcore', counterpartyIban: '', purpose: 'Card payment Soundcore', mainCategory: 'Lifestyle', subCategory: 'Shopping', transfer: 'no', bookingType: 'Card payment', month: '2026-07', year: 2026 },
+      { id: '2607-05', date: '2026-07-15', account: 'Main Account', amount: -165.21, balance: -12.08, currency: 'EUR', counterparty: 'Loan & Ratenrückzahlung', counterpartyIban: '', purpose: 'Loan installment Jul', mainCategory: 'Finance', subCategory: 'Loan', transfer: 'no', bookingType: 'Transfer', month: '2026-07', year: 2026 },
+      { id: '2607-06', date: '2026-07-19', account: 'Main Account', amount: 80.27, balance: 68.19, currency: 'EUR', counterparty: 'ottonova & AOK', counterpartyIban: '', purpose: 'Erstattung & Bonus', mainCategory: 'Income', subCategory: 'Insurance Refund', transfer: 'no', bookingType: 'Transfer', month: '2026-07', year: 2026 },
+      { id: '2607-07', date: '2026-07-22', account: 'Main Account', amount: -29.00, balance: 39.19, currency: 'EUR', counterparty: 'FitX Deutschland GmbH', counterpartyIban: '', purpose: 'Mitgliedsbeitrag FitX', mainCategory: 'Leisure', subCategory: 'Fitness', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-07', year: 2026 },
+      { id: '2607-08', date: '2026-07-26', account: 'Main Account', amount: -680.51, balance: -641.32, currency: 'EUR', counterparty: 'Food, DB & Leisure Jul', counterpartyIban: '', purpose: 'Food, cafes, DB tickets & leisure', mainCategory: 'Food & Drink', subCategory: 'Restaurants', transfer: 'no', bookingType: 'Card payment', month: '2026-07', year: 2026 },
+
+      // Август 2026
+      { id: '2608-01', date: '2026-08-04', account: 'Main Account', amount: 700.00, balance: 58.68, currency: 'EUR', counterparty: 'Stefan Boersig', counterpartyIban: '', purpose: 'kredit Aug', mainCategory: 'Income', subCategory: 'Loan Inflow', transfer: 'no', bookingType: 'Transfer', month: '2026-08', year: 2026 },
+      { id: '2608-02', date: '2026-08-07', account: 'Main Account', amount: -63.00, balance: -4.32, currency: 'EUR', counterparty: 'DB Vertrieb GmbH', counterpartyIban: '', purpose: 'Deutschlandticket August 2026', mainCategory: 'Mobility', subCategory: 'Bus & Train', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-08', year: 2026 },
+      { id: '2608-03', date: '2026-08-14', account: 'Main Account', amount: 883.16, balance: 878.84, currency: 'EUR', counterparty: 'Boersig GmbH', counterpartyIban: '', purpose: 'Lohn-Gehalt Abrechnung August', mainCategory: 'Income', subCategory: 'Salary', transfer: 'no', bookingType: 'Transfer', month: '2026-08', year: 2026 },
+      { id: '2608-04', date: '2026-08-16', account: 'Main Account', amount: 179.99, balance: 1058.83, currency: 'EUR', counterparty: 'N26 Bank AG', counterpartyIban: '', purpose: 'N26 Ratenzahlung Auszahlung', mainCategory: 'Finance', subCategory: 'Loan Tranche', transfer: 'no', bookingType: 'Transfer', month: '2026-08', year: 2026 },
+      { id: '2608-05', date: '2026-08-18', account: 'Main Account', amount: 311.43, balance: 1370.26, currency: 'EUR', counterparty: 'Soundcore & Refunds', counterpartyIban: '', purpose: 'Refund / Rückerstattung Soundcore', mainCategory: 'Lifestyle', subCategory: 'Shopping', transfer: 'no', bookingType: 'Transfer', month: '2026-08', year: 2026 },
+      { id: '2608-06', date: '2026-08-19', account: 'Main Account', amount: -345.47, balance: 1024.79, currency: 'EUR', counterparty: 'Loan & Ratenrückzahlung', counterpartyIban: '', purpose: 'Loan & Ratenrückzahlung Aug', mainCategory: 'Finance', subCategory: 'Loan', transfer: 'no', bookingType: 'Transfer', month: '2026-08', year: 2026 },
+      { id: '2608-07', date: '2026-08-22', account: 'Main Account', amount: -29.00, balance: 995.79, currency: 'EUR', counterparty: 'FitX Deutschland GmbH', counterpartyIban: '', purpose: 'Mitgliedsbeitrag FitX', mainCategory: 'Leisure', subCategory: 'Fitness', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-08', year: 2026 },
+      { id: '2608-08', date: '2026-08-25', account: 'Main Account', amount: -1086.47, balance: -90.68, currency: 'EUR', counterparty: 'Food, DB, Soundcore & Leisure', counterpartyIban: '', purpose: 'Groceries, cafes, DB & summer trips', mainCategory: 'Food & Drink', subCategory: 'Groceries', transfer: 'no', bookingType: 'Card payment', month: '2026-08', year: 2026 },
+
+      // Сентябрь 2026
+      { id: '2609-01', date: '2026-09-01', account: 'Main Account', amount: 700.00, balance: 609.32, currency: 'EUR', counterparty: 'Stefan Boersig', counterpartyIban: '', purpose: 'kredit Sep', mainCategory: 'Income', subCategory: 'Loan Inflow', transfer: 'no', bookingType: 'Transfer', month: '2026-09', year: 2026 },
+      { id: '2609-02', date: '2026-09-07', account: 'Main Account', amount: -63.00, balance: 546.32, currency: 'EUR', counterparty: 'DB Vertrieb GmbH', counterpartyIban: '', purpose: 'Deutschlandticket September 2026', mainCategory: 'Mobility', subCategory: 'Bus & Train', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-09', year: 2026 },
+      { id: '2609-03', date: '2026-09-14', account: 'Main Account', amount: 1165.82, balance: 1712.14, currency: 'EUR', counterparty: 'Boersig GmbH', counterpartyIban: '', purpose: 'Lohn-Gehalt Abrechnung September', mainCategory: 'Income', subCategory: 'Salary', transfer: 'no', bookingType: 'Transfer', month: '2026-09', year: 2026 },
+      { id: '2609-04', date: '2026-09-17', account: 'Main Account', amount: -365.28, balance: 1346.86, currency: 'EUR', counterparty: 'Loan & Ratenrückzahlung', counterpartyIban: '', purpose: 'Loan & Ratenrückzahlung Sep', mainCategory: 'Finance', subCategory: 'Loan', transfer: 'no', bookingType: 'Transfer', month: '2026-09', year: 2026 },
+      { id: '2609-05', date: '2026-09-18', account: 'Main Account', amount: -250.00, balance: 1096.86, currency: 'EUR', counterparty: 'Josef Sedlmair', counterpartyIban: '', purpose: 'Überweisung Josef Sedlmair', mainCategory: 'Other', subCategory: 'Transfer', transfer: 'no', bookingType: 'Transfer', month: '2026-09', year: 2026 },
+      { id: '2609-06', date: '2026-09-19', account: 'Main Account', amount: -150.00, balance: 946.86, currency: 'EUR', counterparty: 'Zukünftige Ausgaben', counterpartyIban: '', purpose: 'Rücklage Zukünftige Ausgaben', mainCategory: 'Savings', subCategory: 'Transfer', transfer: 'no', bookingType: 'Transfer', month: '2026-09', year: 2026 },
+      { id: '2609-07', date: '2026-09-22', account: 'Main Account', amount: -29.00, balance: 917.86, currency: 'EUR', counterparty: 'FitX Deutschland GmbH', counterpartyIban: '', purpose: 'Mitgliedsbeitrag FitX', mainCategory: 'Leisure', subCategory: 'Fitness', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-09', year: 2026 },
+      { id: '2609-08', date: '2026-09-25', account: 'Main Account', amount: -1034.12, balance: -116.26, currency: 'EUR', counterparty: 'Food, DB, Bike & Trips', counterpartyIban: '', purpose: 'Food, cafes, DB tickets & bike gear', mainCategory: 'Food & Drink', subCategory: 'Restaurants', transfer: 'no', bookingType: 'Card payment', month: '2026-09', year: 2026 },
+      { id: '2609-09', date: '2026-09-29', account: 'Reise nach Italien', amount: 100.00, balance: 100.00, currency: 'EUR', counterparty: 'Main Account', counterpartyIban: '', purpose: 'Von Main Account nach Reise nach Italien', mainCategory: 'Savings', subCategory: 'Transfer', transfer: 'yes', bookingType: 'Transfer', month: '2026-09', year: 2026 },
+
+      // Октябрь 2026
+      { id: '2610-01', date: '2026-10-06', account: 'Main Account', amount: 692.66, balance: 576.40, currency: 'EUR', counterparty: 'Trade Republic / Gutschrift', counterpartyIban: '', purpose: 'Investment income / Übertrag von Trade Republic', mainCategory: 'Income', subCategory: 'Investment income', transfer: 'no', bookingType: 'Transfer', month: '2026-10', year: 2026 },
+      { id: '2610-02', date: '2026-10-07', account: 'Main Account', amount: -63.00, balance: 513.40, currency: 'EUR', counterparty: 'DB Vertrieb GmbH', counterpartyIban: '', purpose: 'Deutschlandticket Oktober 2026', mainCategory: 'Mobility', subCategory: 'Bus & Train', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-10', year: 2026 },
+      { id: '2610-03', date: '2026-10-13', account: 'Main Account', amount: 150.00, balance: 663.40, currency: 'EUR', counterparty: 'Rugby. Form', counterpartyIban: '', purpose: 'Von Rugby. Form nach Main Account', mainCategory: 'Savings', subCategory: 'Transfer', transfer: 'no', bookingType: 'Transfer', month: '2026-10', year: 2026 },
+      { id: '2610-04', date: '2026-10-14', account: 'Main Account', amount: 822.73, balance: 1486.13, currency: 'EUR', counterparty: 'Boersig GmbH', counterpartyIban: '', purpose: 'Lohn-Gehalt Abrechnung Oktober', mainCategory: 'Income', subCategory: 'Salary', transfer: 'no', bookingType: 'Transfer', month: '2026-10', year: 2026 },
+      { id: '2610-05', date: '2026-10-16', account: 'Main Account', amount: 58.79, balance: 1544.92, currency: 'EUR', counterparty: 'N26 Bank AG', counterpartyIban: '', purpose: 'N26 Ratenzahlung Auszahlung', mainCategory: 'Finance', subCategory: 'Loan Tranche', transfer: 'no', bookingType: 'Transfer', month: '2026-10', year: 2026 },
+      { id: '2610-06', date: '2026-10-18', account: 'Main Account', amount: -131.29, balance: 1413.63, currency: 'EUR', counterparty: 'Loan & Ratenrückzahlung', counterpartyIban: '', purpose: 'Loan & Ratenrückzahlung Oct', mainCategory: 'Finance', subCategory: 'Loan', transfer: 'no', bookingType: 'Transfer', month: '2026-10', year: 2026 },
+      { id: '2610-07', date: '2026-10-22', account: 'Main Account', amount: -29.00, balance: 1384.63, currency: 'EUR', counterparty: 'FitX Deutschland GmbH', counterpartyIban: '', purpose: 'Mitgliedsbeitrag FitX', mainCategory: 'Leisure', subCategory: 'Fitness', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-10', year: 2026 },
+      { id: '2610-08', date: '2026-10-26', account: 'Main Account', amount: -1087.24, balance: 297.39, currency: 'EUR', counterparty: 'Food, DB, Rugby & Lifestyle', counterpartyIban: '', purpose: 'Food, cafes, DB tickets, rugby & shopping', mainCategory: 'Food & Drink', subCategory: 'Restaurants', transfer: 'no', bookingType: 'Card payment', month: '2026-10', year: 2026 },
+      { id: '2610-09', date: '2026-10-28', account: 'Reise nach Italien', amount: 100.00, balance: 200.00, currency: 'EUR', counterparty: 'Main Account', counterpartyIban: '', purpose: 'Von Main Account nach Reise nach Italien', mainCategory: 'Savings', subCategory: 'Transfer', transfer: 'yes', bookingType: 'Transfer', month: '2026-10', year: 2026 },
+
+      // Ноябрь 2026
+      { id: '2611-01', date: '2026-11-04', account: 'Main Account', amount: 350.00, balance: 647.39, currency: 'EUR', counterparty: 'Josef Sedlmair', counterpartyIban: '', purpose: 'Übertrag November', mainCategory: 'Income', subCategory: 'Support', transfer: 'no', bookingType: 'Transfer', month: '2026-11', year: 2026 },
+      { id: '2611-02', date: '2026-11-07', account: 'Main Account', amount: -63.00, balance: 584.39, currency: 'EUR', counterparty: 'DB Vertrieb GmbH', counterpartyIban: '', purpose: 'Deutschlandticket November 2026', mainCategory: 'Mobility', subCategory: 'Bus & Train', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-11', year: 2026 },
+      { id: '2611-03', date: '2026-11-12', account: 'Main Account', amount: 252.26, balance: 836.65, currency: 'EUR', counterparty: 'N26 Ratenzahlung & Refunds', counterpartyIban: '', purpose: 'N26 Ratenzahlung (119.45 + 68.96 + 63.85)', mainCategory: 'Finance', subCategory: 'Loan Tranche', transfer: 'no', bookingType: 'Transfer', month: '2026-11', year: 2026 },
+      { id: '2611-04', date: '2026-11-19', account: 'Reise nach Italien', amount: -200.00, balance: 0.00, currency: 'EUR', counterparty: 'Main Account', counterpartyIban: '', purpose: 'Von Reise nach Italien nach Main Account', mainCategory: 'Savings', subCategory: 'Transfer', transfer: 'yes', bookingType: 'Transfer', month: '2026-11', year: 2026 },
+      { id: '2611-05', date: '2026-11-22', account: 'Main Account', amount: -29.00, balance: 807.65, currency: 'EUR', counterparty: 'FitX Deutschland GmbH', counterpartyIban: '', purpose: 'Mitgliedsbeitrag FitX', mainCategory: 'Leisure', subCategory: 'Fitness', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-11', year: 2026 },
+      { id: '2611-06', date: '2026-11-26', account: 'Main Account', amount: 1504.89, balance: 2312.54, currency: 'EUR', counterparty: 'Boersig GmbH', counterpartyIban: '', purpose: 'Lohn-Gehalt Abrechnung November', mainCategory: 'Income', subCategory: 'Salary', transfer: 'no', bookingType: 'Transfer', month: '2026-11', year: 2026 },
+      { id: '2611-07', date: '2026-11-26', account: 'Reise nach Italien', amount: 100.00, balance: 100.00, currency: 'EUR', counterparty: 'Einkommensverteiler', counterpartyIban: '', purpose: 'Einkommensverteiler', mainCategory: 'Savings', subCategory: 'Transfer', transfer: 'yes', bookingType: 'Transfer', month: '2026-11', year: 2026 },
+      { id: '2611-08', date: '2026-11-27', account: 'Main Account', amount: -1574.29, balance: 738.25, currency: 'EUR', counterparty: 'Food, DB, Trips, Shopping & Loan', counterpartyIban: '', purpose: 'Food, cafes, DB tickets, trips, shopping & loan (60.05)', mainCategory: 'Food & Drink', subCategory: 'Restaurants', transfer: 'no', bookingType: 'Card payment', month: '2026-11', year: 2026 },
+      { id: '2611-09', date: '2026-11-28', account: 'Tagesgeldkonto', amount: 100.00, balance: 480.00, currency: 'EUR', counterparty: 'Reise nach Italien', counterpartyIban: '', purpose: 'Von Reise nach Italien nach Tagesgeldkonto', mainCategory: 'Savings', subCategory: 'Transfer', transfer: 'yes', bookingType: 'Transfer', month: '2026-11', year: 2026 },
+
+      // Декабрь 2026 (1–4 декабря + дубль Master-Card)
+      { id: '2612-01', date: '2026-12-01', account: 'Main Account', amount: -120.80, balance: 617.45, currency: 'EUR', counterparty: 'N26 / Raten', counterpartyIban: '', purpose: 'Rückzahlung der Raten', mainCategory: 'Finance', subCategory: 'Loan', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-12', year: 2026 },
+      { id: '2612-02', date: '2026-12-02', account: 'Main Account', amount: -63.00, balance: 554.45, currency: 'EUR', counterparty: 'DB Vertrieb GmbH', counterpartyIban: '', purpose: 'Deutschlandticket Dezember 2026', mainCategory: 'Mobility', subCategory: 'Bus & Train', contract: 'yes', transfer: 'no', bookingType: 'SEPA direct debit', month: '2026-12', year: 2026 },
+      { id: '2612-03', date: '2026-12-02', account: 'Verrechnungskonto', amount: 9.76, balance: 500.26, currency: 'EUR', counterparty: 'Trade Republic', counterpartyIban: '', purpose: 'Zinsen / Ertrag', mainCategory: 'Income', subCategory: 'Interest', transfer: 'no', bookingType: 'Transfer', month: '2026-12', year: 2026 },
+      { id: '2612-04', date: '2026-12-03', account: 'Main Account', amount: -55.00, balance: 287.11, currency: 'EUR', counterparty: 'Ivan Chernov', counterpartyIban: '', purpose: 'Health session / Behandlung', mainCategory: 'Health', subCategory: 'Medical', transfer: 'no', bookingType: 'Transfer', month: '2026-12', year: 2026 },
+      { id: '2612-05', date: '2026-12-03', account: 'Main Account', amount: 200.00, balance: 287.11, currency: 'EUR', counterparty: 'Advanzia Bank', counterpartyIban: 'LU270019400644750000', purpose: 'Zahlung Aufs Girokonto', mainCategory: 'Finance', subCategory: 'Transfer', transfer: 'yes', bookingType: 'Transfer', month: '2026-12', year: 2026 },
+      { id: '2612-06', date: '2026-12-03', account: 'Master-Card', amount: -200.00, balance: -188.37, currency: 'EUR', counterparty: 'Main Account', counterpartyIban: '', purpose: 'Zahlung Aufs Girokonto', mainCategory: 'Finance', subCategory: 'Transfer', transfer: 'yes', bookingType: 'Transfer', month: '2026-12', year: 2026 },
+      { id: '2612-07', date: '2026-12-04', account: 'Master-Card', amount: -200.00, balance: -388.37, currency: 'EUR', counterparty: 'Purchase', counterpartyIban: '', purpose: 'PURCHASE (дубль перевода с Advanzia)', mainCategory: 'Leisure', subCategory: 'Holiday', transfer: 'no', bookingType: 'Card payment', month: '2026-12', year: 2026 },
+      { id: '2612-08', date: '2026-12-04', account: 'Main Account', amount: -45.00, balance: 242.11, currency: 'EUR', counterparty: 'Schnee-Rugby Turnier', counterpartyIban: '', purpose: 'Registration snow rugby', mainCategory: 'Leisure', subCategory: 'Sports', transfer: 'no', bookingType: 'Card payment', month: '2026-12', year: 2026 },
+      { id: '2612-09', date: '2026-12-04', account: 'Main Account', amount: -57.57, balance: 184.54, currency: 'EUR', counterparty: 'Lidl, Yorma\'s, New Yorker & DM', counterpartyIban: '', purpose: 'Groceries, snacks & drugstore', mainCategory: 'Food & Drink', subCategory: 'Groceries', transfer: 'no', bookingType: 'Card payment', month: '2026-12', year: 2026 },
+    ];
+
+    // Глобальное состояние приложения
+    const state = {
+      datasetLabel: 'Демо-выгрузка 2026',
+      transactions: [...DEMO_TRANSACTIONS_2026],
+      periodPreset: 'all_2026',
+      startMonth: '2026-01',
+      endMonth: '2026-12',
+      account: '__ALL__',
+      statusFilter: '__ALL__',
+      search: '',
+      decemberExpectedIncome: 1100,
+      categoryChartMode: 'bar',
+      rules: {
+        excludeTransferFlag: true,
+        excludeDisguisedTransfers: true,
+        excludeDuplicates: true,
+        excludeDebtRepayment: true,
+        includeRefunds: true,
+        trueIncomeOnly: true,
+      },
+    };
+
+    let monthlyChartInstance = null;
+    let categoryChartInstance = null;
+
+    // Форматирование евро
+    function formatEUR(value, showPlus = false) {
+      const num = Number.isFinite(value) ? value : 0;
+      const absFormatted = new Intl.NumberFormat('ru-RU', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(Math.abs(num));
+      if (num < 0) return `-${absFormatted} €`;
+      if (showPlus && num > 0) return `+${absFormatted} €`;
+      return `${absFormatted} €`;
+    }
+
+    // Парсинг чисел из CSV/XLSX (поддержка немецких/русских запятых и пробелов)
+    function parseNumber(val) {
+      if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+      if (!val) return 0;
+      let str = String(val).trim().replace(/[^\d.,\-+]/g, '');
+      if (!str) return 0;
+      // Если есть и точка и запятая: определяем разделитель дробной части
+      if (str.includes(',') && str.includes('.')) {
+        if (str.lastIndexOf(',') > str.lastIndexOf('.')) {
+          str = str.replace(/\./g, '').replace(',', '.');
+        } else {
+          str = str.replace(/,/g, '');
+        }
+      } else if (str.includes(',')) {
+        // Если запятая одна и после неё 1-2 знака — десятичная
+        const parts = str.split(',');
+        if (parts[parts.length - 1].length <= 2) {
+          str = str.replace(',', '.');
+        } else {
+          str = str.replace(/,/g, '');
+        }
+      }
+      const parsed = parseFloat(str);
+      return Number.isFinite(parsed) ? parsed : 0;
+    }
+
+    // Нормализация даты в YYYY-MM-DD и YYYY-MM
+    function normalizeDate(rawDate, rawMonth, rawYear) {
+      let isoDate = '';
+      if (rawDate instanceof Date && !isNaN(rawDate)) {
+        isoDate = rawDate.toISOString().slice(0, 10);
+      } else if (typeof rawDate === 'number' && rawDate > 20000) {
+        // Excel serial date
+        const excelEpoch = new Date(Date.UTC(1899, 11, 30));
+        const d = new Date(excelEpoch.getTime() + rawDate * 86400000);
+        isoDate = d.toISOString().slice(0, 10);
+      } else if (rawDate) {
+        const s = String(rawDate).trim();
+        // YYYY-MM-DD
+        if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+          isoDate = s.slice(0, 10);
+        } else if (/^\d{2}\.\d{2}\.\d{4}/.test(s)) {
+          // DD.MM.YYYY
+          const [dd, mm, yyyy] = s.split('.');
+          isoDate = `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
+        } else if (/^\d{2}\/\d{2}\/\d{4}/.test(s)) {
+          const [mm, dd, yyyy] = s.split('/');
+          isoDate = `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
+        }
+      }
+
+      let month = '';
+      if (rawMonth) {
+        const mStr = String(rawMonth).trim();
+        if (/^\d{4}-\d{2}/.test(mStr)) {
+          month = mStr.slice(0, 7);
+        } else if (/^\d{1,2}$/.test(mStr) && rawYear) {
+          month = `${String(rawYear).trim()}-${mStr.padStart(2, '0')}`;
+        }
+      }
+      if (!month && isoDate) {
+        month = isoDate.slice(0, 7);
+      }
+      if (!isoDate && month) {
+        isoDate = `${month}-01`;
+      }
+      return {
+        date: isoDate || '2026-01-01',
+        month: month || '2026-01',
+        year: parseInt((month || isoDate || '2026').slice(0, 4), 10) || 2026,
+      };
+    }
+
+    // Преобразование сырых строк таблицы в единый формат
+    function mapRawRowsToTransactions(rows) {
+      if (!Array.isArray(rows) || rows.length === 0) return [];
+      const pickField = (row, keys) => {
+        for (const k of keys) {
+          if (row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== '') {
+            return row[k];
+          }
+          const lowerMatch = Object.keys(row).find(
+            (rk) => rk.toLowerCase().trim() === k.toLowerCase()
+          );
+          if (lowerMatch && String(row[lowerMatch]).trim() !== '') {
+            return row[lowerMatch];
+          }
+        }
+        return '';
+      };
+
+      const mapped = [];
+      rows.forEach((row, idx) => {
+        const rawAmount = pickField(row, ['Analysis amount', 'Amount', 'Betrag', 'Сумма']);
+        const amount = parseNumber(rawAmount);
+        if (amount === 0 && !pickField(row, ['Purpose', 'Counterparty', 'Booking date'])) {
+          return;
+        }
+        const dt = normalizeDate(
+          pickField(row, ['Booking date', 'Date', 'Buchungstag', 'Дата']),
+          pickField(row, ['Analysis month', 'Month']),
+          pickField(row, ['Analysis year', 'Year'])
+        );
+        const transferRaw = String(pickField(row, ['Analysis transfer', 'Transfer']) || '')
+          .trim()
+          .toLowerCase();
+        const isTransferYes = ['yes', 'ja', 'true', '1', 'да'].includes(transferRaw);
+
+        mapped.push({
+          id: String(pickField(row, ['Booking ID', 'ID']) || `row-${idx + 1}`),
+          date: dt.date,
+          account: String(pickField(row, ['Account name', 'Account', 'Konto', 'Счёт']) || 'Main Account').trim(),
+          amount,
+          balance: parseNumber(pickField(row, ['Balance', 'Saldo', 'Остаток'])),
+          currency: String(pickField(row, ['Currency', 'Währung']) || 'EUR').trim() || 'EUR',
+          counterparty: String(pickField(row, ['Counterparty', 'Empfänger', 'Контрагент']) || '—').trim(),
+          counterpartyIban: String(pickField(row, ['Counterparty IBAN', 'IBAN']) || '').trim(),
+          purpose: String(pickField(row, ['Purpose', 'Verwendungszweck', 'Назначение']) || '').trim(),
+          mainCategory: String(pickField(row, ['Analysis main category', 'Category', 'Категория']) || 'Other').trim(),
+          subCategory: String(pickField(row, ['Analysis sub category', 'Subcategory']) || '').trim(),
+          contract: String(pickField(row, ['Analysis contract', 'Contract']) || 'no').trim(),
+          transfer: isTransferYes ? 'yes' : 'no',
+          bookingType: String(pickField(row, ['Analysis booking type', 'Type']) || '').trim(),
+          month: dt.month,
+          year: dt.year,
+        });
+      });
+
+      return mapped;
+    }
+
+    // Движок оценки каждой операции: определяет классификацию и причину исключения/учёта
+    function evaluateTransactions(transactions, rules) {
+      // Отслеживаем потенциальные дубли по (date + account/group + rounded abs amount)
+      const seenOutflowKeys = new Set();
+
+      return transactions.map((tx) => {
+        const text = `${tx.counterparty} ${tx.purpose} ${tx.mainCategory} ${tx.subCategory} ${tx.counterpartyIban}`.toLowerCase();
+        const isOutflow = tx.amount < 0;
+        const isInflow = tx.amount > 0;
+        const absAmt = Math.abs(tx.amount);
+
+        // 1. Внутренний перевод со статусом transfer = yes
+        const hasTransferFlag = tx.transfer === 'yes';
+
+        // 2. Скрытые внутренние переводы / копилки / переводы самому себе
+        const isSelfOrSavingsTransfer =
+          tx.account.toLowerCase().includes('tagesgeldkonto') ||
+          tx.account.toLowerCase().includes('beim kauf sparen') ||
+          tx.counterparty.toLowerCase().includes('tagesgeldkonto') ||
+          tx.counterparty.toLowerCase().includes('zukünftige ausgaben') ||
+          tx.counterparty.toLowerCase().includes('vadim andreev') ||
+          tx.counterpartyIban.toUpperCase().startsWith('LU270019400644750000') ||
+          (/\bvon\b.*\bnach\b/i.test(tx.purpose) && !tx.purpose.toLowerCase().includes('trade republic')) ||
+          tx.purpose.toLowerCase().includes('aufrundung');
+
+        // 3. Технический дубль (например, повторное -200 EUR по Master-Card)
+        const dupKey = `${tx.date}|${absAmt.toFixed(2)}|${tx.purpose.toLowerCase().includes('purchase') || tx.purpose.toLowerCase().includes('дубль') ? 'dup' : tx.account.toLowerCase()}`;
+        let isDuplicate = false;
+        if (isOutflow) {
+          if (tx.purpose.toLowerCase().includes('дубль')) {
+            isDuplicate = true;
+          } else if (seenOutflowKeys.has(dupKey) && absAmt >= 50) {
+            isDuplicate = true;
+          } else {
+            seenOutflowKeys.add(dupKey);
+          }
+        }
+
+        // 4. Возврат долгов и рассрочек
+        const isDebtRepayment =
+          isOutflow &&
+          (tx.mainCategory.toLowerCase() === 'loan' ||
+            tx.subCategory.toLowerCase() === 'loan' ||
+            /\b(loan|ratenzahlung|rückzahlung der raten|tilgung|kredit)\b/i.test(`${tx.purpose} ${tx.subCategory}`));
+
+        // 5. Возврат за покупку (refund)
+        const isRefund =
+          isInflow &&
+          /\b(refund|erstattung|rückerstattung|gutschrift.*kauf)\b/i.test(`${tx.purpose} ${tx.counterparty} ${tx.subCategory}`);
+
+        // 6. Не-реальный доход (перевод своих средств из Trade Republic / Investment income, рассрочки N26, возвраты, округления)
+        const isOwnOrLoanInflow =
+          isInflow &&
+          (tx.subCategory.toLowerCase() === 'investment income' ||
+            tx.purpose.toLowerCase().includes('trade republic') ||
+            tx.subCategory.toLowerCase() === 'loan tranche' ||
+            tx.purpose.toLowerCase().includes('ratenzahlung') ||
+            tx.purpose.toLowerCase().includes('aufrundung') ||
+            isRefund ||
+            (hasTransferFlag && rules.excludeTransferFlag) ||
+            (isSelfOrSavingsTransfer && rules.excludeDisguisedTransfers));
+
+        // Итоговый статус и вклад в метрики
+        let statusKey = 'clean_expense';
+        let statusLabel = 'Учтено в чистых расходах';
+        let reason = 'Потребление / текущие траты';
+        let cleanLivingExpense = 0; // положительное число для расходов на жизнь
+        let debtExpense = 0; // положительное число для долгов/рассрочек
+        let excludedNoiseAmount = 0; // сумма шума/переводов/дублей
+        let realIncome = 0;
+        let nonRealIncome = 0;
+
+        if (isOutflow) {
+          if (hasTransferFlag && rules.excludeTransferFlag) {
+            statusKey = 'internal_transfer';
+            statusLabel = 'Исключено как перевод';
+            reason = 'Флаг Analysis transfer = yes';
+            excludedNoiseAmount = absAmt;
+          } else if (isDuplicate && rules.excludeDuplicates) {
+            statusKey = 'duplicate';
+            statusLabel = 'Дубль';
+            reason = 'Повторная проводка / дубль операции';
+            excludedNoiseAmount = absAmt;
+          } else if (isSelfOrSavingsTransfer && rules.excludeDisguisedTransfers) {
+            statusKey = 'internal_transfer';
+            statusLabel = 'Исключено как перевод';
+            reason = 'Скрытый перевод / копилка / перевод себе';
+            excludedNoiseAmount = absAmt;
+          } else if (isDebtRepayment) {
+            statusKey = 'debt_repayment';
+            statusLabel = 'Долг и рассрочка';
+            reason = 'Погашение займа или рассрочки';
+            debtExpense = absAmt;
+            if (!rules.excludeDebtRepayment) {
+              cleanLivingExpense = absAmt;
+            }
+          } else {
+            statusKey = 'clean_expense';
+            statusLabel = 'Учтено в чистых расходах';
+            reason = tx.mainCategory ? `Категория: ${tx.mainCategory}` : 'Чистый расход';
+            cleanLivingExpense = absAmt;
+          }
+        } else if (isInflow) {
+          if (hasTransferFlag && rules.excludeTransferFlag) {
+            statusKey = 'internal_transfer';
+            statusLabel = 'Исключено как перевод';
+            reason = 'Входящий внутренний перевод (transfer = yes)';
+            excludedNoiseAmount = absAmt;
+          } else if (isRefund) {
+            statusKey = 'refund';
+            statusLabel = 'Возврат за покупку';
+            reason = 'Компенсация покупки / возврат средств';
+            nonRealIncome = absAmt;
+            if (rules.includeRefunds) {
+              cleanLivingExpense = -absAmt; // уменьшает чистые расходы
+            }
+          } else if (isOwnOrLoanInflow && rules.trueIncomeOnly) {
+            statusKey = 'own_or_loan_inflow';
+            statusLabel = 'Свои средства / рассрочка';
+            reason = 'Вывод из TR / рассрочка N26 / копилка';
+            nonRealIncome = absAmt;
+          } else {
+            statusKey = 'real_income';
+            statusLabel = 'Реальное поступление';
+            reason = 'Зарплата / внешнее поступление / проценты';
+            realIncome = absAmt;
+          }
+        }
+
+        return {
+          ...tx,
+          _eval: {
+            statusKey,
+            statusLabel,
+            reason,
+            cleanLivingExpense,
+            debtExpense,
+            excludedNoiseAmount,
+            realIncome,
+            nonRealIncome,
+            isRefund,
+            isDebtRepayment,
+            isDuplicate,
+            hasTransferFlag,
+            isSelfOrSavingsTransfer,
+            isOwnOrLoanInflow,
+            text,
+          },
+        };
+      });
+    }
+
+    // Фильтрация по периоду, счёту и поиску
+    function getFilteredData() {
+      const evaluated = evaluateTransactions(state.transactions, state.rules);
+
+      const periodFiltered = evaluated.filter((item) => {
+        if (state.account !== '__ALL__' && item.account !== state.account) {
+          return false;
+        }
+        if (state.startMonth && item.month < state.startMonth) return false;
+        if (state.endMonth && item.month > state.endMonth) return false;
+        return true;
+      });
+
+      const tableFiltered = periodFiltered.filter((item) => {
+        if (state.statusFilter !== '__ALL__' && item._eval.statusKey !== state.statusFilter) {
+          return false;
+        }
+        if (state.search.trim()) {
+          const q = state.search.trim().toLowerCase();
+          const hay = `${item.date} ${item.account} ${item.counterparty} ${item.purpose} ${item.mainCategory} ${item.subCategory} ${item._eval.statusLabel} ${item._eval.reason}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      return { periodFiltered, tableFiltered, evaluated };
+    }
+
+    // Подсчёт количества полных месяцев в выбранном диапазоне
+    function countMonthsInRange(startMonth, endMonth) {
+      if (!startMonth || !endMonth || startMonth > endMonth) return 1;
+      const [sy, sm] = startMonth.split('-').map(Number);
+      const [ey, em] = endMonth.split('-').map(Number);
+      const diff = (ey - sy) * 12 + (em - sm) + 1;
+      // Если диапазон включает неполный текущий декабрь 2026, учитываем аккуратно
+      if (endMonth === '2026-12' && diff > 1) {
+        return diff - 1;
+      }
+      return Math.max(1, diff);
+    }
+
+    // Отрисовка всех показателей, графиков, блока декабря и таблицы
+    function renderAll() {
+      const { periodFiltered, tableFiltered, evaluated } = getFilteredData();
+
+      let cleanExpensesTotal = 0;
+      let debtRepaidTotal = 0;
+      let realIncomeTotal = 0;
+      let exclTransferFlagSum = 0;
+      let exclDisguisedSum = 0;
+      let exclDuplicateSum = 0;
+      let exclRefundsSum = 0;
+      let exclNonTrueIncomeSum = 0;
+
+      const byMonth = new Map();
+      const byCategory = new Map();
+
+      for (const item of periodFiltered) {
+        const ev = item._eval;
+        cleanExpensesTotal += ev.cleanLivingExpense;
+        debtRepaidTotal += ev.debtExpense;
+        realIncomeTotal += ev.realIncome;
+
+        if (ev.hasTransferFlag && state.rules.excludeTransferFlag && item.amount < 0) {
+          exclTransferFlagSum += Math.abs(item.amount);
+        }
+        if (ev.isSelfOrSavingsTransfer && state.rules.excludeDisguisedTransfers && item.amount < 0) {
+          exclDisguisedSum += Math.abs(item.amount);
+        }
+        if (ev.isDuplicate && state.rules.excludeDuplicates && item.amount < 0) {
+          exclDuplicateSum += Math.abs(item.amount);
+        }
+        if (ev.isRefund) {
+          exclRefundsSum += Math.abs(item.amount);
+        }
+        if (ev.isOwnOrLoanInflow && !ev.isRefund) {
+          exclNonTrueIncomeSum += Math.abs(item.amount);
+        }
+
+        // Агрегация по месяцам
+        if (!byMonth.has(item.month)) {
+          byMonth.set(item.month, { month: item.month, cleanExpenses: 0, realIncome: 0, debt: 0 });
+        }
+        const mBucket = byMonth.get(item.month);
+        mBucket.cleanExpenses += ev.cleanLivingExpense;
+        mBucket.realIncome += ev.realIncome;
+        mBucket.debt += ev.debtExpense;
+
+        // Агрегация по категориям для чистых расходов
+        if (ev.cleanLivingExpense > 0) {
+          const cat = item.mainCategory || 'Other';
+          byCategory.set(cat, (byCategory.get(cat) || 0) + ev.cleanLivingExpense);
+        }
+      }
+
+      const monthsCount = countMonthsInRange(state.startMonth, state.endMonth);
+      const avgMonthlyCleanExpenses = cleanExpensesTotal / monthsCount;
+      // Чистый баланс: реальные поступления минус чистые расходы на жизнь и долги (если долги не включены уже в cleanExpensesTotal)
+      const totalOutflowForBalance = state.rules.excludeDebtRepayment
+        ? cleanExpensesTotal + debtRepaidTotal
+        : cleanExpensesTotal;
+      const netBalance = realIncomeTotal - totalOutflowForBalance;
+
+      // Обновление KPI
+      document.getElementById('kpiCleanExpenses').textContent = formatEUR(cleanExpensesTotal);
+      document.getElementById('kpiCleanExpensesSub').textContent = state.rules.excludeDebtRepayment
+        ? 'Чистое потребление (без долгов и переводов)'
+        : 'Включая погашение долгов и рассрочек';
+
+      document.getElementById('kpiAvgMonthlyExpenses').textContent = formatEUR(avgMonthlyCleanExpenses);
+      document.getElementById('kpiAvgMonthlySub').textContent = `Среднее за ${monthsCount} мес. в периоде`;
+
+      document.getElementById('kpiDebtRepaid').textContent = formatEUR(debtRepaidTotal);
+      document.getElementById('kpiDebtSub').textContent = state.rules.excludeDebtRepayment
+        ? 'Вынесено отдельно от потребления'
+        : 'Включено в общие чистые расходы';
+
+      document.getElementById('kpiRealIncome').textContent = formatEUR(realIncomeTotal);
+      document.getElementById('kpiRealIncomeSub').textContent = state.rules.trueIncomeOnly
+        ? 'Без TR, рассрочек, возвратов и округлений'
+        : 'Включая все входящие зачисления';
+
+      const netEl = document.getElementById('kpiNetBalance');
+      netEl.textContent = formatEUR(netBalance, true);
+      netEl.className = `tabular-nums mt-2 text-2xl font-bold ${
+        netBalance >= 0 ? 'text-emerald-700' : 'text-rose-600'
+      }`;
+
+      // Блок исключённых сумм
+      document.getElementById('exclTransferFlagVal').textContent = formatEUR(exclTransferFlagSum);
+      document.getElementById('exclDisguisedVal').textContent = formatEUR(exclDisguisedSum);
+      document.getElementById('exclDuplicateVal').textContent = formatEUR(exclDuplicateSum);
+      document.getElementById('exclRefundsVal').textContent = formatEUR(exclRefundsSum);
+      document.getElementById('exclNonTrueIncomeVal').textContent = formatEUR(exclNonTrueIncomeSum);
+
+      // Блок контроля декабря 2026 (всегда опирается на актуальные правила очистки для 2026-12)
+      const decItems = evaluated.filter((x) => x.month === '2026-12');
+      let decCleanSpent = 0;
+      let decDebtSpent = 0;
+      for (const d of decItems) {
+        decCleanSpent += d._eval.cleanLivingExpense;
+        decDebtSpent += d._eval.debtExpense;
+      }
+      const decTotalSpent = state.rules.excludeDebtRepayment ? decCleanSpent + decDebtSpent : decCleanSpent;
+      const expectedDec = state.decemberExpectedIncome;
+      const remainingDec = expectedDec - decTotalSpent;
+
+      // Осенний темп (Окт–Ноя 2026) для ориентира
+      const autumnItems = evaluated.filter((x) => x.month === '2026-10' || x.month === '2026-11');
+      let autumnClean = 0;
+      let autumnDebt = 0;
+      for (const a of autumnItems) {
+        autumnClean += a._eval.cleanLivingExpense;
+        autumnDebt += a._eval.debtExpense;
+      }
+      const autumnAvg = ((state.rules.excludeDebtRepayment ? autumnClean + autumnDebt : autumnClean) / 2) || 0;
+      const paceDelta = expectedDec - autumnAvg;
+
+      document.getElementById('decExpectedDisplay').textContent = formatEUR(expectedDec);
+      document.getElementById('decSpentAmount').textContent = formatEUR(decTotalSpent);
+      document.getElementById('decSpentNote').textContent =
+        decDebtSpent > 0 && state.rules.excludeDebtRepayment
+          ? `Потребление ${formatEUR(decCleanSpent)} + долги ${formatEUR(decDebtSpent)}`
+          : 'С учётом снятия дубля -200 €';
+
+      const remEl = document.getElementById('decRemainingAmount');
+      remEl.textContent = formatEUR(remainingDec, true);
+      remEl.className = `tabular-nums mt-1 text-lg font-bold ${
+        remainingDec >= 0 ? 'text-emerald-700' : 'text-rose-600'
+      }`;
+      document.getElementById('decRemainingNote').textContent =
+        remainingDec >= 0 ? 'Свободный лимит до конца месяца' : 'Превышение планки ожидаемого дохода';
+
+      document.getElementById('decAutumnPace').textContent = formatEUR(autumnAvg);
+      const deltaEl = document.getElementById('decPaceDelta');
+      deltaEl.textContent =
+        paceDelta >= 0
+          ? `Доход выше осеннего темпа на ${formatEUR(paceDelta)}`
+          : `Доход ниже осеннего темпа на ${formatEUR(Math.abs(paceDelta))}`;
+
+      // Отрисовка графиков
+      const sortedMonths = Array.from(byMonth.values()).sort((a, b) => a.month.localeCompare(b.month));
+      renderMonthlyChart(sortedMonths);
+
+      const sortedCategories = Array.from(byCategory.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 8);
+      renderCategoryChart(sortedCategories);
+
+      // Отрисовка таблицы
+      renderTable(tableFiltered);
+    }
+
+    function renderMonthlyChart(monthsData) {
+      const ctx = document.getElementById('monthlyChartCanvas').getContext('2d');
+      if (monthlyChartInstance) {
+        monthlyChartInstance.destroy();
+      }
+
+      const labels = monthsData.map((m) => {
+        const [y, mo] = m.month.split('-');
+        const names = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
+        return `${names[parseInt(mo, 10) - 1] || mo} ${y.slice(2)}`;
+      });
+
+      monthlyChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Реальные поступления',
+              data: monthsData.map((m) => Number(m.realIncome.toFixed(2))),
+              backgroundColor: 'rgba(16, 185, 129, 0.82)',
+              borderRadius: 6,
+            },
+            {
+              label: 'Чистые затраты',
+              data: monthsData.map((m) => Number(m.cleanExpenses.toFixed(2))),
+              backgroundColor: 'rgba(79, 70, 229, 0.85)',
+              borderRadius: 6,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              position: 'top',
+              labels: { usePointStyle: true, boxWidth: 8, font: { family: 'Inter', size: 12 } },
+            },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${formatEUR(ctx.parsed.y)}`,
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { family: 'Inter', size: 11 } } },
+            y: {
+              beginAtZero: true,
+              grid: { color: '#f1f5f9' },
+              ticks: {
+                font: { family: 'Inter', size: 11 },
+                callback: (v) => `${v} €`,
+              },
+            },
+          },
+        },
+      });
+    }
+
+    function renderCategoryChart(categoriesData) {
+      const ctx = document.getElementById('categoryChartCanvas').getContext('2d');
+      if (categoryChartInstance) {
+        categoryChartInstance.destroy();
+      }
+
+      const palette = [
+        '#4f46e5',
+        '#0ea5e9',
+        '#10b981',
+        '#f59e0b',
+        '#ec4899',
+        '#8b5cf6',
+        '#64748b',
+        '#ef4444',
+      ];
+
+      const labels = categoriesData.length ? categoriesData.map(([c]) => c) : ['Нет данных'];
+      const values = categoriesData.length ? categoriesData.map(([, v]) => Number(v.toFixed(2))) : [0];
+      const isDoughnut = state.categoryChartMode === 'doughnut';
+
+      categoryChartInstance = new Chart(ctx, {
+        type: isDoughnut ? 'doughnut' : 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Чистые расходы',
+              data: values,
+              backgroundColor: palette.slice(0, labels.length),
+              borderRadius: isDoughnut ? 0 : 6,
+            },
+          ],
+        },
+        options: {
+          indexAxis: isDoughnut ? 'x' : 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: isDoughnut ? '62%' : undefined,
+          plugins: {
+            legend: {
+              display: isDoughnut,
+              position: 'right',
+              labels: { boxWidth: 10, font: { family: 'Inter', size: 11 } },
+            },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const val = isDoughnut ? ctx.parsed : ctx.parsed.x;
+                  return `${ctx.label}: ${formatEUR(val)}`;
+                },
+              },
+            },
+          },
+          scales: isDoughnut
+            ? {}
+            : {
+                x: {
+                  beginAtZero: true,
+                  grid: { color: '#f1f5f9' },
+                  ticks: { font: { family: 'Inter', size: 11 }, callback: (v) => `${v} €` },
+                },
+                y: { grid: { display: false }, ticks: { font: { family: 'Inter', size: 11 } } },
+              },
+        },
+      });
+    }
+
+    function getBadgeClasses(statusKey) {
+      switch (statusKey) {
+        case 'clean_expense':
+          return 'bg-indigo-50 text-indigo-700 ring-indigo-600/20';
+        case 'real_income':
+          return 'bg-emerald-50 text-emerald-700 ring-emerald-600/20';
+        case 'debt_repayment':
+          return 'bg-amber-50 text-amber-800 ring-amber-600/20';
+        case 'refund':
+          return 'bg-sky-50 text-sky-700 ring-sky-600/20';
+        case 'duplicate':
+          return 'bg-rose-50 text-rose-700 ring-rose-600/20';
+        case 'internal_transfer':
+        case 'own_or_loan_inflow':
+        default:
+          return 'bg-slate-100 text-slate-600 ring-slate-500/20';
+      }
+    }
+
+    function renderTable(rows) {
+      const tbody = document.getElementById('transactionsTableBody');
+      const summaryEl = document.getElementById('tableSummaryCount');
+      const maxVisible = 200;
+      summaryEl.textContent =
+        rows.length > maxVisible
+          ? `Показано первых ${maxVisible} из ${rows.length} операций (уточните фильтр или поиск для сужения)`
+          : `Показано ${rows.length} операций`;
+
+      if (!rows.length) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="px-4 py-8 text-center text-sm text-slate-400">
+              Нет операций, соответствующих текущим фильтрам.
+            </td>
+          </tr>`;
+        return;
+      }
+
+      tbody.innerHTML = rows
+        .slice(0, maxVisible)
+        .map((tx) => {
+          const ev = tx._eval;
+          const amountClass =
+            tx.amount > 0 ? 'text-emerald-700 font-semibold' : 'text-slate-900 font-semibold';
+          const badgeCls = getBadgeClasses(ev.statusKey);
+
+          return `
+            <tr class="transition hover:bg-slate-50/80">
+              <td class="tabular-nums whitespace-nowrap px-3.5 py-2.5 text-slate-600">${tx.date}</td>
+              <td class="whitespace-nowrap px-3.5 py-2.5">
+                <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                  ${escapeHtml(tx.account)}
+                </span>
+              </td>
+              <td class="max-w-md px-3.5 py-2.5">
+                <div class="font-medium text-slate-900">${escapeHtml(tx.counterparty)}</div>
+                <div class="truncate text-xs text-slate-500" title="${escapeHtml(tx.purpose)}">${escapeHtml(tx.purpose || '—')}</div>
+              </td>
+              <td class="whitespace-nowrap px-3.5 py-2.5 text-xs text-slate-600">
+                ${escapeHtml(tx.mainCategory)}${tx.subCategory ? ` <span class="text-slate-400">/ ${escapeHtml(tx.subCategory)}</span>` : ''}
+              </td>
+              <td class="tabular-nums whitespace-nowrap px-3.5 py-2.5 text-right ${amountClass}">
+                ${formatEUR(tx.amount, true)}
+              </td>
+              <td class="whitespace-nowrap px-3.5 py-2.5">
+                <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${badgeCls}">
+                  ${escapeHtml(ev.statusLabel)}
+                </span>
+                <div class="mt-0.5 text-[11px] text-slate-400">${escapeHtml(ev.reason)}</div>
+              </td>
+            </tr>`;
+        })
+        .join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Обновление выпадающего списка счетов
+    function populateAccountFilter() {
+      const select = document.getElementById('accountFilter');
+      const currentVal = state.account;
+      const accounts = Array.from(new Set(state.transactions.map((t) => t.account).filter(Boolean))).sort();
+      select.innerHTML = `<option value="__ALL__">Все счета (${accounts.length})</option>`;
+      for (const acc of accounts) {
+        const opt = document.createElement('option');
+        opt.value = acc;
+        opt.textContent = acc;
+        select.appendChild(opt);
+      }
+      select.value = accounts.includes(currentVal) ? currentVal : '__ALL__';
+      state.account = select.value;
+    }
+
+    // Показ баннера уведомлений
+    function showBanner(type, message) {
+      const banner = document.getElementById('statusBanner');
+      const inner = document.getElementById('statusBannerInner');
+      const icon = document.getElementById('statusBannerIcon');
+      const text = document.getElementById('statusBannerText');
+
+      banner.classList.remove('hidden');
+      if (type === 'error') {
+        inner.className = 'flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800';
+        icon.textContent = 'Ошибка:';
+      } else {
+        inner.className = 'flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800';
+        icon.textContent = 'Готово:';
+      }
+      text.textContent = message;
+    }
+
+    // Применение пресета периода
+    function applyPeriodPreset(preset) {
+      state.periodPreset = preset;
+      document.querySelectorAll('.period-btn').forEach((btn) => {
+        const isActive = btn.dataset.preset === preset;
+        btn.className = isActive
+          ? 'period-btn rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition sm:text-sm'
+          : 'period-btn rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-200 sm:text-sm';
+      });
+
+      const startEl = document.getElementById('startMonthInput');
+      const endEl = document.getElementById('endMonthInput');
+
+      if (preset === 'all_2026') {
+        state.startMonth = '2026-01';
+        state.endMonth = '2026-12';
+      } else if (preset === 'h2_2026') {
+        state.startMonth = '2026-07';
+        state.endMonth = '2026-12';
+      } else if (preset === 'from_aug') {
+        state.startMonth = '2026-08';
+        state.endMonth = '2026-12';
+      } else if (preset === 'no_stefan') {
+        state.startMonth = '2026-10';
+        state.endMonth = '2026-12';
+      } else if (preset === 'dec_2026') {
+        state.startMonth = '2026-12';
+        state.endMonth = '2026-12';
+      }
+
+      startEl.value = state.startMonth;
+      endEl.value = state.endMonth;
+      renderAll();
+    }
+
+    // Загрузка файла CSV / XLSX / JSON
+    async function handleFileUpload(file) {
+      if (!file) return;
+      try {
+        const ext = file.name.split('.').pop().toLowerCase();
+        let rows = [];
+
+        if (ext === 'json') {
+          const txt = await file.text();
+          const parsed = JSON.parse(txt);
+          rows = Array.isArray(parsed) ? parsed : parsed.transactions || parsed.data || [];
+        } else if (ext === 'xlsx' || ext === 'xls') {
+          const buffer = await file.arrayBuffer();
+          const wb = XLSX.read(buffer, { type: 'array' });
+          const firstSheet = wb.Sheets[wb.SheetNames[0]];
+          rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+        } else {
+          // CSV / TSV / TXT
+          const txt = await file.text();
+          rows = parseDelimitedText(txt);
+        }
+
+        const mapped = mapRawRowsToTransactions(rows);
+        if (!mapped.length) {
+          showBanner('error', 'Не удалось распознать строки проводок в файле. Проверьте наличие столбцов даты, суммы и назначения.');
+          return;
+        }
+
+        state.transactions = mapped;
+        state.datasetLabel = file.name;
+        document.getElementById('datasetBadge').textContent = file.name;
+        document.getElementById('datasetSubtitle').textContent = `Загружено ${mapped.length} операций из файла`;
+
+        populateAccountFilter();
+        updateMonthBoundsFromData();
+        renderAll();
+        showBanner('success', `Загружено ${mapped.length} проводок из «${file.name}».`);
+      } catch (err) {
+        console.error(err);
+        showBanner('error', `Не удалось обработать файл: ${err.message || 'ошибка чтения'}`);
+      }
+    }
+
+    // Парсер текста с разделителем ; , или \t
+    function parseDelimitedText(rawText) {
+      const lines = rawText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length < 2) return [];
+
+      const headerLine = lines[0];
+      let delimiter = ';';
+      if (headerLine.includes('\t')) delimiter = '\t';
+      else if ((headerLine.match(/;/g) || []).length >= (headerLine.match(/,/g) || []).length) delimiter = ';';
+      else delimiter = ',';
+
+      const splitRow = (line) => {
+        const result = [];
+        let cur = '';
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            inQuotes = !inQuotes;
+          } else if (ch === delimiter && !inQuotes) {
+            result.push(cur.replace(/^"|"$/g, '').replace(/""/g, '"').trim());
+            cur = '';
+          } else {
+            cur += ch;
+          }
+        }
+        result.push(cur.replace(/^"|"$/g, '').replace(/""/g, '"').trim());
+        return result;
+      };
+
+      const headers = splitRow(lines[0]);
+      const rows = [];
+      for (let i = 1; i < lines.length; i++) {
+        const cols = splitRow(lines[i]);
+        const obj = {};
+        headers.forEach((h, idx) => {
+          obj[h || `col_${idx}`] = cols[idx] !== undefined ? cols[idx] : '';
+        });
+        rows.push(obj);
+      }
+      return rows;
+    }
+
+    function updateMonthBoundsFromData() {
+      const months = state.transactions.map((t) => t.month).filter(Boolean).sort();
+      if (months.length) {
+        state.startMonth = months[0];
+        state.endMonth = months[months.length - 1];
+        document.getElementById('startMonthInput').value = state.startMonth;
+        document.getElementById('endMonthInput').value = state.endMonth;
+      }
+    }
+
+    // Привязка обработчиков событий
+    function bindEvents() {
+      document.querySelectorAll('.period-btn').forEach((btn) => {
+        btn.addEventListener('click', () => applyPeriodPreset(btn.dataset.preset));
+      });
+
+      document.getElementById('startMonthInput').addEventListener('change', (e) => {
+        state.startMonth = e.target.value || '2026-01';
+        state.periodPreset = 'custom';
+        renderAll();
+      });
+
+      document.getElementById('endMonthInput').addEventListener('change', (e) => {
+        state.endMonth = e.target.value || '2026-12';
+        state.periodPreset = 'custom';
+        renderAll();
+      });
+
+      document.getElementById('accountFilter').addEventListener('change', (e) => {
+        state.account = e.target.value;
+        renderAll();
+      });
+
+      const syncRuleCheckbox = (id, key) => {
+        document.getElementById(id).addEventListener('change', (e) => {
+          state.rules[key] = e.target.checked;
+          renderAll();
+        });
+      };
+
+      syncRuleCheckbox('toggleTransferFlag', 'excludeTransferFlag');
+      syncRuleCheckbox('toggleDisguisedTransfers', 'excludeDisguisedTransfers');
+      syncRuleCheckbox('toggleDuplicates', 'excludeDuplicates');
+      syncRuleCheckbox('toggleDebtRepayment', 'excludeDebtRepayment');
+      syncRuleCheckbox('toggleRefunds', 'includeRefunds');
+      syncRuleCheckbox('toggleTrueIncome', 'trueIncomeOnly');
+
+      document.getElementById('modePureLivingBtn').addEventListener('click', () => {
+        state.rules.excludeDebtRepayment = true;
+        document.getElementById('toggleDebtRepayment').checked = true;
+        renderAll();
+      });
+
+      document.getElementById('modeWithDebtBtn').addEventListener('click', () => {
+        state.rules.excludeDebtRepayment = false;
+        document.getElementById('toggleDebtRepayment').checked = false;
+        renderAll();
+      });
+
+      document.getElementById('toggleCategoryChartTypeBtn').addEventListener('click', () => {
+        state.categoryChartMode = state.categoryChartMode === 'bar' ? 'doughnut' : 'bar';
+        renderAll();
+      });
+
+      // Слайдер и инпут ожидаемого дохода за декабрь
+      const slider = document.getElementById('decIncomeSlider');
+      const numInput = document.getElementById('decIncomeInput');
+      slider.addEventListener('input', (e) => {
+        const val = Math.max(0, Number(e.target.value) || 0);
+        state.decemberExpectedIncome = val;
+        numInput.value = val;
+        renderAll();
+      });
+      numInput.addEventListener('input', (e) => {
+        const val = Math.max(0, Number(e.target.value) || 0);
+        state.decemberExpectedIncome = val;
+        slider.value = Math.min(3000, val);
+        renderAll();
+      });
+
+      // Фильтры таблицы
+      document.getElementById('statusFilterSelect').addEventListener('change', (e) => {
+        state.statusFilter = e.target.value;
+        renderAll();
+      });
+
+      document.getElementById('searchInput').addEventListener('input', (e) => {
+        state.search = e.target.value;
+        renderAll();
+      });
+
+      // Файл и модальное окно вставки
+      document.getElementById('fileInput').addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleFileUpload(e.target.files[0]);
+          e.target.value = '';
+        }
+      });
+
+      const modal = document.getElementById('pasteModal');
+      document.getElementById('openPasteModalBtn').addEventListener('click', () => {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      });
+      const closeModal = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      };
+      document.getElementById('closePasteModalBtn').addEventListener('click', closeModal);
+      document.getElementById('cancelPasteBtn').addEventListener('click', closeModal);
+
+      document.getElementById('applyPasteBtn').addEventListener('click', () => {
+        const raw = document.getElementById('pasteTextarea').value;
+        const rows = parseDelimitedText(raw);
+        const mapped = mapRawRowsToTransactions(rows);
+        if (!mapped.length) {
+          showBanner('error', 'Не удалось распознать строки в вставленном тексте. Убедитесь, что первая строка — заголовки столбцов.');
+          closeModal();
+          return;
+        }
+        state.transactions = mapped;
+        state.datasetLabel = 'Вставленные данные';
+        document.getElementById('datasetBadge').textContent = 'Вставленные данные';
+        document.getElementById('datasetSubtitle').textContent = `Загружено ${mapped.length} операций из текста`;
+        populateAccountFilter();
+        updateMonthBoundsFromData();
+        closeModal();
+        renderAll();
+        showBanner('success', `Распознано и загружено ${mapped.length} операций.`);
+      });
+
+      document.getElementById('resetDemoBtn').addEventListener('click', () => {
+        state.transactions = [...DEMO_TRANSACTIONS_2026];
+        state.datasetLabel = 'Демо-выгрузка 2026';
+        state.account = '__ALL__';
+        state.statusFilter = '__ALL__';
+        state.search = '';
+        document.getElementById('searchInput').value = '';
+        document.getElementById('statusFilterSelect').value = '__ALL__';
+        document.getElementById('datasetBadge').textContent = 'Демо-выгрузка 2026';
+        document.getElementById('datasetSubtitle').textContent =
+          'Очистка внутренних переводов, Trade Republic, рассрочек N26, возвратов и дублей Advanzia';
+        populateAccountFilter();
+        applyPeriodPreset('all_2026');
+        showBanner('success', 'Восстановлена предзагруженная выгрузка за 2026 год.');
+      });
+
+      document.getElementById('closeBannerBtn').addEventListener('click', () => {
+        document.getElementById('statusBanner').classList.add('hidden');
+      });
+    }
+
+    // Инициализация при загрузке страницы
+    window.addEventListener('DOMContentLoaded', () => {
+      populateAccountFilter();
+      bindEvents();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
