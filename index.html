@@ -726,7 +726,7 @@
 
       const mapped = [];
       rows.forEach((row, idx) => {
-        const rawAmount = pickField(row, ['Analysis amount', 'Amount', 'Betrag', 'Сумма']);
+	const rawAmount = pickField(row, ['Amount', 'Betrag', 'Сумма', 'Analysis amount']);
         const amount = parseNumber(rawAmount);
         if (amount === 0 && !pickField(row, ['Purpose', 'Counterparty', 'Booking date'])) {
           return;
